@@ -400,7 +400,8 @@ other code: clippy and the custom lints run on every target. These catch test co
 
 A trellis project's README is what a stranger reads first, so it opens, in this order, with what
 the project is, who it's for, how it differs and its limits; a list of what it does; one picture,
-or for a project without a UI a sample of its output or code; and a Quick start that ends in
+or for a project whose first interface has no UI a sample of its output or code, followed by the
+picture of its UI if it has one; and a Quick start that ends in
 something working. Its Documentation section then indexes a page in `docs/` for each task a reader
 has, where the depth goes, and the License section closes it.
 
@@ -471,10 +472,12 @@ run, fails on them:
 - No `**To write:**` prompt of the outline is left in the README or a page.
 - Before its first `##`, the README has an opening paragraph with words outside badges, images and
   links.
-- When the first entry of `interfaces` is `web`, `desktop` or `terminal`, the README has a
-  picture before its first `##`: an image linked to a page in `docs/`, either to a heading it has,
-  such as `docs/usage.md#screenshots`, or without an anchor to a gallery. The check doesn't tell
-  a badge from a picture, so a badge linked there passes too; review judges the picture.
+- When `interfaces` lists `web`, `desktop` or `terminal`, first or not, the README has a picture
+  before its first `##`: an image linked to a page in `docs/`, either to a heading it has, such as
+  `docs/usage.md#screenshots`, or without an anchor to a gallery. The check doesn't tell a badge
+  from a picture, so a badge linked there passes too; review judges the picture. A UI too small
+  to need one, such as a web UI of one admin page, sets `no_readme_picture` in
+  `[workspace.metadata.policy]` to the reason instead, a string with words in it.
 
 ### Docs review checklist
 
