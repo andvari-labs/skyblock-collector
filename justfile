@@ -21,7 +21,7 @@ lints_nightly := "nightly-2026-11-12"
 
 # The trellis commit the lints in Cargo.toml and the checker below come from. `uvx copier update`
 # moves both.
-trellis_rev := "a5c80eb01b24db7c095429f4921c1891c56ac715"
+trellis_rev := "6ad11f9c2670976e6ac91d6b79ba789ae86c5faa"
 
 # rustdoc warnings fail `just docs` and the doctests. Cargo reads `CARGO_ENCODED_RUSTDOCFLAGS`
 # before `RUSTDOCFLAGS`, so a caller's setting of either, even an empty one, can't drop the flag.
@@ -326,6 +326,12 @@ setup-github $dry_run="false":
     change PATCH "repos/$repo" '{"allow_squash_merge": true, "allow_merge_commit": false, "allow_rebase_merge": false,
      "squash_merge_commit_title": "PR_TITLE", "squash_merge_commit_message": "PR_BODY"}'
 
+    echo "The description from the description answer, without its backticks."
+    change PATCH "repos/$repo" '{"description": "Records Hypixel\u0027s in-game market and election data from its public API into a raw archive and Postgres."}'
+
+    echo "The topics from the topics answer: hypixel, hypixel-skyblock, postgres, rust, self-hosted."
+    change PUT "repos/$repo/topics" '{"names": ["hypixel", "hypixel-skyblock", "postgres", "rust", "self-hosted"]}'
+
     echo "The release label that release-plz puts on its pull request."
     lookup label "repos/$repo/labels?per_page=100" '.[] | select(.name | ascii_downcase == "release") | .name'
     if [ -z "$label" ]; then
@@ -413,6 +419,10 @@ check-github:
     { read -r visibility; read -r merging; } <<< "$settings"
     verdict "visibility" "$visibility" public
     verdict "merge settings" "$merging" "squash true, merge commits false, rebase false, squash commit PR_TITLE and PR_BODY"
+    description=$(gh api "repos/$repo" --jq '.description // ""')
+    verdict "description" "$description" 'Records Hypixel'\''s in-game market and election data from its public API into a raw archive and Postgres.'
+    topics=$(gh api "repos/$repo" --jq '.topics // [] | sort | join(", ")')
+    verdict "topics" "$topics" "hypixel, hypixel-skyblock, postgres, rust, self-hosted"
     label=$(gh api --paginate "repos/$repo/labels?per_page=100" --jq '.[] | select(.name | ascii_downcase == "release") | "present"')
     verdict "release label" "${label:-missing}" present
     policy_id=$(gh api --paginate "repos/$repo/actions/policies?has_parents=false&per_page=100" \

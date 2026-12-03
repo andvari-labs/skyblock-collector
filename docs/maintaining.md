@@ -33,6 +33,11 @@ Commit the generated project on a branch named `main` (`git init --initial-branc
    must change its "Find whether this push releases" step with it. It creates the `release` label
    that release-plz puts on its pull request.
 
+   It sets the repository's description to the `description` answer without its backticks, which
+   GitHub would show as typed. With a `topics` answer, such as `[rust, cli]`, it sets the
+   repository's topics to exactly that list, so people can find it by topic. Without one, it
+   leaves GitHub's topics as they are.
+
    It adds the Actions policy that allows `pull_request_target` for `rule-changes.yml`; without
    it, a public repository doesn't run the rule-change check, and no pull request gets the "Rule
    changes stand alone" status. It turns on private vulnerability reporting, which
@@ -74,7 +79,9 @@ Commit the generated project on a branch named `main` (`git init --initial-branc
 5. Check the settings. `just check-github` reports each one as ok or wrong, and fails if any is
    wrong. It checks that the `RELEASE_PLZ_TOKEN` secret exists, but GitHub never shows it a
    secret's value, so the token's access is left to the check in step 4. A missing `main` ruleset,
-   one that isn't active and one that anything may bypass are each wrong.
+   one that isn't active and one that anything may bypass are each wrong, and so are a description
+   or topics that differ from the answers. Without a `topics` answer, topics on GitHub are only a
+   note, which gives the command that records them as the answer.
    On Windows, run it in Git Bash too:
 
    ```sh
@@ -258,14 +265,14 @@ An update leaves them alone.
   onto the image's root, such as data files at `crates/skyblock_collector/image/app/profiles/` or
   extra notices at `crates/skyblock_collector/image/usr/share/doc/skyblock-collector/`. Each `env`
   value is a string: quote one that YAML would read as a number, a boolean, a date or null, such as
-  `"8080"`, while `0.0.0.0` reads as a string as written. The image stays distroless and runs as its
-  `nonroot` user. Its files and working directory belong to root, readable by all and executable by
-  none, so a directory the service writes needs a mount. They are data: none may be a link or an ELF
-  program or library, and they go under `/usr/share` or a directory of their own, such as `/app`,
-  never in one the base image keeps, such as `/usr/lib`, `/etc` or `/tmp`. The binary and trellis's
-  license files win over a file at the same path. Those files are code, apart from ones that are
-  rules by their names, such as a `.gitignore`. Land them in a code pull request first, since the
-  image's build fails without them, then set the answer in a rules pull request:
+  `"8080"`, while `0.0.0.0` reads as a string as written. The image runs as its `nonroot` user.
+  Its files and working directory belong to root, readable by all and executable by none, so a
+  directory the service writes needs a mount. They are data: none may be a link or an ELF program
+  or library, and they go under `/usr/share` or a directory of their own, such as `/app`, never in
+  one the base image keeps, such as `/usr/lib`, `/etc` or `/tmp`. The binary and trellis's license
+  files win over a file at the same path. Those files are code, apart from ones that are rules by
+  their names, such as a `.gitignore`. Land them in a code pull request first, since the image's
+  build fails without them, then set the answer in a rules pull request:
 
   ```sh
   uvx copier update --defaults --vcs-ref=:current: \
@@ -275,6 +282,29 @@ An update leaves them alone.
   The answer replaces the whole mapping, so repeat every key you keep. `just image` builds the
   image as the release does, for this machine's architecture only;
   [CONTRIBUTING.md](../CONTRIBUTING.md#the-container-image) says what it needs.
+
+  `packages` lists the Debian packages of programs the service runs, such as `git` for
+  `Command::new("git")`: `--data 'image={packages: [git, openssh-client]}'`. Without it the image
+  is distroless, with no shell or package manager, and runs only the binary. With it the image is
+  Debian 13 slim, set up as the distroless one is: the same libraries, user and group 65532,
+  `/home/nonroot` as `HOME`, `PATH`, `SSL_CERT_FILE` and working directory. It also has a shell
+  and apt, and is larger: with `git`, about 270 MB, where the distroless one is about 45 MB.
+  apt installs Debian's newest versions, without a version pin, since Debian's mirrors drop a
+  version once a newer one replaces it, and a package name that Debian doesn't have fails the
+  image's build, not the answer. apt runs on the image's own architecture, so CI and the release
+  build an ARM64 image under QEMU.
+
+  So that a release's image gets Debian's security fixes between releases, `refresh-image.yml`
+  runs the release workflow on `main` every Monday at 06:17 UTC; **Run workflow** on the release
+  workflow's page does the same at any time. It checks the latest release's image for Debian
+  updates on each architecture. When there are some, it rebuilds the image from the release's tag,
+  runs it, attests and signs it in a public repository, and adds a line to the release's notes
+  with the rebuilt image's digest and the packages Debian updated. Then it moves each of the
+  release's tags, `vX.Y.Z`, `X.Y` and `latest`, that names an image the release published, so a
+  newer release's tag stays, and a rerun after a failed run moves the rest. Only the latest release
+  is rebuilt. GitHub turns off a scheduled workflow after 60 days without activity in a public
+  repository. That stops only the weekly runs, not releases; turn `Refresh the image` back on from
+  its page.
 
 - **Deploy kit.** Keep the scripts and units that install and run it on a host in
   `crates/skyblock_collector/deploy/`. release-plz counts only the commits that change a file in a
@@ -356,6 +386,8 @@ on `main`, and `just setup-github` if it reports a wrong setting. Changing the a
 nothing on GitHub, since `CI passed` covers whatever platforms CI runs. Some answers also change
 what GitHub needs:
 
+- **Description and topics.** `just setup-github` sets them on GitHub from the answers, such as
+  `--data 'topics=[rust, cli]'`.
 - **Visibility.** A private repository costs more to run and lacks some of what a public one has.
   Protecting its `main` needs GitHub Pro or a paid organization plan, and its CI draws on the
   account's included Actions usage.
@@ -401,8 +433,9 @@ hold need more than the update, and two can't change this way at all:
   it's missing, and don't run a plain `bun install` or `just web-build` on that branch: until
   the update merges, `.gitignore` doesn't ignore the app's `node_modules/` and `dist/`, so
   `just rule-changes` counts what they write. Then run the update with `--data web_ui=true` and
-  `--data 'other_interfaces=[web]'`, or, if the web UI becomes what a person sees first,
-  with `--data interface=web` and `--data 'other_interfaces=[service]'`. The update refuses
+  `--data 'other_interfaces=[web]'`, or, if the web UI becomes what a
+  person sees first, with `--data interface=web` and
+  `--data 'other_interfaces=[service]'`. The update refuses
   `web_ui=true` without `web` among the interfaces.
   Add the app's settings files to its pull request. When the app trips a check that only a rule
   can settle, such as a class name `just typos` flags, which only an entry in `_typos.toml` lets
